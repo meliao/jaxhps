@@ -67,7 +67,10 @@ def down_pass_uniform_3D_DtN(
 
     n_levels = len(S_lst)
 
-    bool_multi_source = len(g_tilde_lst) > 1 and g_tilde_lst[0].ndim == 3
+    # The root-level g_tilde has shape (n_int,) for one source and
+    # (n_int, n_src) for several. Checking it (rather than g_tilde_lst[0])
+    # also works when L = 1 and the list has a single entry.
+    bool_multi_source = g_tilde_lst[-1].ndim == 2
     if bool_multi_source and boundary_data.ndim == 1:
         raise ValueError(
             "For multi-source downward pass, need to specify boundary data for each source."
