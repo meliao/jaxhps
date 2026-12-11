@@ -16,6 +16,7 @@ def merge_stage_uniform_3D_DtN(
     device: jax.Device = jax.devices()[0],
     host_device: jax.Device = jax.devices("cpu")[0],
     return_T: bool = False,
+    return_h: bool = False,
 ) -> Tuple[List[jnp.ndarray], List[jnp.ndarray], List[jnp.ndarray]]:
     """
     Implements uniform 3D merges of DtN matrices. Merges the nodes in the quadtree eight at a time.
@@ -47,6 +48,9 @@ def merge_stage_uniform_3D_DtN(
     return_T : bool
         If True, the top-level DtN matrix is returned. Defaults to False.
 
+    return_h : bool
+        If True, the top-level outgoing particular-solution data h is returned. Defaults to False.
+
     Returns
     -------
     S_lst : List[jax.Array]
@@ -57,6 +61,10 @@ def merge_stage_uniform_3D_DtN(
 
     T_last : jax.Array
         The top-level DtN matrix, which is only returned if ``return_T=True``. Has shape (4q, 4q).
+
+    h_last : jax.Array
+        The top-level outgoing particular-solution data, which is only returned if ``return_h=True``.
+        Returned after ``T_last`` if both are requested.
 
     """
     # Move the data to the compute device if necessary
@@ -117,11 +125,12 @@ def merge_stage_uniform_3D_DtN(
     g_tilde_lst.append(jax.device_put(g_tilde_last, host_device))
 
     # logging.debug("_build_stage: done with merging.")
+    out = (S_lst, g_tilde_lst)
     if return_T:
-        T_last_out = jax.device_put(T_last, host_device)
-        return S_lst, g_tilde_lst, T_last_out
-    else:
-        return S_lst, g_tilde_lst
+        out = out + (jax.device_put(T_last, host_device),)
+    if return_h:
+        out = out + (jax.device_put(h_last, host_device),)
+    return out
 
 
 @jax.jit

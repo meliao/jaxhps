@@ -1,4 +1,5 @@
 import logging
+from typing import Tuple
 import jax
 import jax.numpy as jnp
 
@@ -40,7 +41,8 @@ def build_solver(
     return_top_T: bool = False,
     compute_device: jax.Device = jax.devices()[0],
     host_device: jax.Device = jax.devices("cpu")[0],
-) -> None | jax.Array:
+    return_top_h: bool = False,
+) -> None | jax.Array | Tuple[jax.Array, jax.Array]:
     """
     This function builds all of the matrices for the fast direct solver. This comprises of
     performing a local solve stage on each leaf, and merging information from the leaves to
@@ -68,9 +70,20 @@ def build_solver(
 
         host_device (jax.Device, optional): Where the solution operators should be stored. Defaults to jax.devices("cpu")[0].
 
+        return_top_h (bool, optional): If set to True, the function will also return the top-level outgoing particular-solution data h, so that the outgoing data on the root boundary is T @ g + h for Dirichlet data g. Only implemented for uniform DtN problems with a source. Defaults to False.
+
     Returns:
-        None | jax.Array: If return_top_T is set to True, the function will return the computed top-level Poincare--Steklov matrix. Otherwise, it returns None.
+        None | jax.Array | Tuple[jax.Array, jax.Array]: If return_top_T is set to True, the function will return the computed top-level Poincare--Steklov matrix. If return_top_h is set to True, it returns the top-level outgoing particular-solution data h. If both are set, it returns (T, h). Otherwise, it returns None.
     """
+
+    if return_top_h and (
+        pde_problem.use_ItI
+        or pde_problem.source is None
+        or not pde_problem.domain.bool_uniform
+    ):
+        raise NotImplementedError(
+            "return_top_h is only implemented for uniform DtN problems with a specified source."
+        )
 
     # Special code path for 2D ItI problems, for which we are implementing
     # Upward and Downward passes.
@@ -159,6 +172,7 @@ def build_solver(
     pde_problem.v = v_host
 
     # Perform the merge stage
+    merge_kwargs = {"return_h": True} if return_top_h else {}
     merge_out = merge_fn(
         T_arr_host,
         h_host,
@@ -166,11 +180,14 @@ def build_solver(
         device=compute_device,
         host_device=host_device,
         return_T=return_top_T,
+        **merge_kwargs,
     )
     pde_problem.S_lst = merge_out[0]
     pde_problem.g_tilde_lst = merge_out[1]
 
-    if return_top_T:
+    if return_top_T and return_top_h:
+        return merge_out[2], merge_out[3]
+    if return_top_T or return_top_h:
         return merge_out[2]
 
 
